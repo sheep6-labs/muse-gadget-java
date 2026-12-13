@@ -37,6 +37,11 @@ public final class PairingProtocol {
     /** Credentials from a valid {@code provision_v2}; Wi-Fi fields are dropped. */
     public static final class Provision {
         public final String accessToken, refreshToken, username, apiUrl, apiUrlV2, noiseHost;
+        /**
+         * The VM the app was connected to at setup time (upstream #644), or null when absent or invalid. An invalid
+         * value is ignored, never an error: 1-64 characters of printable ASCII (0x21-0x7E, so no whitespace).
+         */
+        public final String preferredVmId;
 
         Provision(Map<String, Object> c) {
             accessToken = text(c, "access_token");
@@ -45,6 +50,18 @@ public final class PairingProtocol {
             apiUrl = text(c, "api_url");
             apiUrlV2 = text(c, "api_url_v2");
             noiseHost = text(c, "noise_host");
+            preferredVmId = preferredVmId(c.get("preferred_vm_id"));
+        }
+
+        private static String preferredVmId(Object v) {
+            if (!(v instanceof String)) return null;
+            String s = (String) v;
+            if (s.length() < 1 || s.length() > 64) return null;
+            for (int i = 0; i < s.length(); i++) {
+                char ch = s.charAt(i);
+                if (ch < 0x21 || ch > 0x7E) return null;
+            }
+            return s;
         }
     }
 

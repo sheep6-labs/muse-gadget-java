@@ -29,6 +29,7 @@ public final class PairingVectorTest {
         for (Object o : vectors) {
             Map<String, Object> v = (Map<String, Object>) o;
             if ("community_app_v5".equals(v.get("name"))) session(v);
+            if ("community_app_v5".equals(v.get("name"))) preferredVm(v);
         }
         for (Object o : vectors) {
             Map<String, Object> v = (Map<String, Object>) o;
@@ -219,6 +220,38 @@ public final class PairingVectorTest {
         T.check(n + "provision_v2 validated -> PROVISIONING",
                 pr.provision != null && "a".equals(pr.provision.accessToken) && "h.example".equals(pr.provision.noiseHost)
                         && p.session().state() == PairingSession.State.PROVISIONING);
+    }
+
+    /** Runs a fresh pairing through to provision_v2 carrying {@code extra} JSON fields; returns the Provision. */
+    static PairingProtocol.Provision provisionWith(Map<String, Object> v, String extra) throws Exception {
+        long[] clock = {0};
+        PairingProtocol p = new PairingProtocol(sessionFor(v, clock), s(v, "node_id"), s(v, "firmware_version"));
+        p.onMessage(Json.write(hello(v)).getBytes(UTF8));
+        p.onMessage(Json.write(finishedRecord(v)).getBytes(UTF8));
+        String prov = "{\"action\":\"provision_v2\",\"ssid\":\"x\",\"password\":\"y\",\"access_token\":\"a\",\"refresh_token\":\"r\","
+                + "\"token_type\":\"device\",\"username\":\"u\",\"api_url\":\"\",\"api_url_v2\":\"https://api.example\",\"noise_host\":\"h.example\""
+                + extra + "}";
+        byte[] txKey = Hex.decode(s(v, "mobile_tx_key_hex"));
+        return p.onMessage(Json.write(record(txKey, s(v, "session_id"), 1, prov)).getBytes(UTF8)).provision;
+    }
+
+    static void preferredVm(Map<String, Object> v) throws Exception {
+        String n = "preferred_vm_id: ";
+        PairingProtocol.Provision ok = provisionWith(v, ",\"preferred_vm_id\":\"vm-eu_1.example\"");
+        T.check(n + "valid value carried through", ok != null && "vm-eu_1.example".equals(ok.preferredVmId));
+        PairingProtocol.Provision absent = provisionWith(v, "");
+        T.check(n + "absent -> null, provisioning succeeds", absent != null && absent.preferredVmId == null);
+        StringBuilder l64 = new StringBuilder(), l65 = new StringBuilder();
+        for (int i = 0; i < 64; i++) l64.append('a');
+        l65.append(l64).append('a');
+        PairingProtocol.Provision max = provisionWith(v, ",\"preferred_vm_id\":\"" + l64 + "\"");
+        T.check(n + "64 chars accepted", max != null && l64.toString().equals(max.preferredVmId));
+        String[] bad = {"\"\"", "\"" + l65 + "\"", "\"has space\"", "\"tab\\tx\"", "\"\\u00e9vm\"", "\"\\u3042\"", "123", "null"};
+        for (String b : bad) {
+            PairingProtocol.Provision pr = provisionWith(v, ",\"preferred_vm_id\":" + b);
+            T.check(n + "invalid " + (b.length() > 20 ? "(65 chars)" : b) + " -> null, provisioning still succeeds",
+                    pr != null && pr.preferredVmId == null && "a".equals(pr.accessToken));
+        }
     }
 
     @SuppressWarnings("unchecked")
