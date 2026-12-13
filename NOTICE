@@ -34,6 +34,9 @@ Changes relative to the SDK:
     stream on the Gadget API): service-tagged streams, with SERVICE_GADGET
     (6) accepted by the envelope decoder and carried by every frame of a
     stream opened with it. Chat streams stay on the daemon service.
+  * pairing.PairingProtocol.Provision carries the optional preferred_vm_id
+    of provision_v2 (upstream #644): 1-64 printable ASCII characters (no
+    whitespace), otherwise null; an invalid value is ignored, never an error.
 
 Intentional divergences from the SDK's behavior (hardening and API
 choices made in this port, not in the base version):
