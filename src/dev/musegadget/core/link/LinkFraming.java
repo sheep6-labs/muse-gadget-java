@@ -53,14 +53,24 @@ public final class LinkFraming {
      * Incremental decoder: feed arbitrary byte slices, get back the complete JSON objects. Keepalives are
      * dropped; malformed (bad UTF-8 / bad JSON) or non-object messages are dropped too, like the SDK.
      * An over-limit length prefix or an over-sized fragment ({@link #MAX_FEED_FRAGMENT}) is fatal ({@link IllegalStateException}).
+     * Complete messages parsed before an over-limit length are never lost: {@link #feed} returns them, and the error is
+     * thrown by the next {@link #feed} or by {@link #check} (at once when there were none). Call {@code check()} after
+     * handling each batch so a bad frame still ends the session.
      */
     public static final class Decoder {
         // Accumulation buffer: unread bytes are buf[start, end). Compacted or grown only when a feed does not fit,
         // so feeding a large message in small slices is linear overall rather than copying everything per feed.
         private byte[] buf = new byte[1024];
         private int start, end;
+        private IllegalStateException error;
+
+        /** Throws the framing error that the messages last returned by {@link #feed} came before, if any. */
+        public void check() {
+            if (error != null) throw error;
+        }
 
         public List<Map<String, Object>> feed(byte[] data) {
+            check();
             if (data.length > MAX_FEED_FRAGMENT) throw new IllegalStateException("link-control fragment too large: " + data.length);
             if (end + data.length > buf.length) {
                 if (start > 0) {
@@ -78,7 +88,12 @@ public final class LinkFraming {
             List<Map<String, Object>> out = new ArrayList<Map<String, Object>>();
             while (end - start >= 4) {
                 long len = (buf[start] & 0xFFL) | ((buf[start + 1] & 0xFFL) << 8) | ((buf[start + 2] & 0xFFL) << 16) | ((buf[start + 3] & 0xFFL) << 24);
-                if (len > MAX_INBOUND_MESSAGE) throw new IllegalStateException("link-control message too large: " + len);
+                if (len > MAX_INBOUND_MESSAGE) {
+                    error = new IllegalStateException("link-control message too large: " + len);
+                    start = end = 0;
+                    if (out.isEmpty()) check();
+                    return out;
+                }
                 if (len == 0) { start += 4; continue; }
                 if (end - start - 4 < len) break;
                 try {

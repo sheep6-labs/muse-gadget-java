@@ -136,6 +136,7 @@ LinkFraming.Decoder decoder = new LinkFraming.Decoder();
 Envelope.ServiceFrame f = noise.decryptFrame(receivedWsFrame); // 1 メッセージ分そろうまで null
 if (f != null && f.bodyChunk != null) {
     for (Map<String, Object> message : decoder.feed(f.bodyChunk.data)) { /* 処理 */ }
+    decoder.check(); // それらの後に不正なフレームがあればここで例外になる（先に処理される）
 }
 ```
 

@@ -37,6 +37,9 @@ Changes relative to the SDK:
   * pairing.PairingProtocol.Provision carries the optional preferred_vm_id
     of provision_v2 (upstream #644): 1-64 printable ASCII characters (no
     whitespace), otherwise null; an invalid value is ignored, never an error.
+  * link.LinkFraming.Decoder mirrors upstream 8fe328b (MessageDecoder):
+    complete messages parsed before an over-limit length are returned, and
+    the error is raised by the next feed() or by check().
 
 Intentional divergences from the SDK's behavior (hardening and API
 choices made in this port, not in the base version):

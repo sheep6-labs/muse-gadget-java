@@ -103,6 +103,34 @@ public final class LinkFramingTest {
         boolean prefixFatal = false;
         try { new LinkFraming.Decoder().feed(new byte[]{1, 0, 64, 0}); } catch (IllegalStateException e) { prefixFatal = true; }
         T.check("length prefix above 4 MiB is still fatal", prefixFatal);
+
+        // messages parsed before a bad frame are delivered; the error comes on the next call
+        byte[] badLen = {1, 0, 64, 0};
+        d = new LinkFraming.Decoder();
+        List<Map<String, Object>> before = d.feed(cat(LinkFraming.encode(msg("a", 1)), LinkFraming.encode(msg("b", 2)), badLen));
+        T.check("messages before an over-limit length are returned", before.size() == 2 && "a".equals(before.get(0).get("type")) && "b".equals(before.get(1).get("type")));
+        boolean checkThrew = false, feedThrew = false;
+        try { d.check(); } catch (IllegalStateException e) { checkThrew = true; }
+        try { d.feed(new byte[0]); } catch (IllegalStateException e) { feedThrew = true; }
+        T.check("the error is raised by check() and by the next feed()", checkThrew && feedThrew);
+        d = new LinkFraming.Decoder();
+        d.feed(cat(LinkFraming.encode(msg("a", 1)), badLen));
+        boolean laterFeed = false;
+        try { d.feed(LinkFraming.encode(msg("late", 3))); } catch (IllegalStateException e) { laterFeed = true; }
+        T.check("a feed after the bad frame raises and delivers nothing", laterFeed);
+        d = new LinkFraming.Decoder();
+        T.check("a complete batch leaves check() quiet", d.feed(LinkFraming.encode(msg("a", 1))).size() == 1);
+        d.check();
+        d = new LinkFraming.Decoder();
+        boolean noMessages = false;
+        try { d.feed(cat(LinkFraming.keepalive(), badLen)); } catch (IllegalStateException e) { noMessages = true; }
+        T.check("a bad frame with no message before it raises at once", noMessages);
+        d = new LinkFraming.Decoder();
+        List<Map<String, Object>> split = d.feed(cat(LinkFraming.encode(msg("a", 1)), new byte[] {1, 0}));
+        T.check("a prefix split across feeds still ends in the error", split.size() == 1);
+        boolean splitThrew = false;
+        try { d.feed(new byte[] {64, 0}); } catch (IllegalStateException e) { splitThrew = true; }
+        T.check("...raised when the rest arrives", splitThrew);
         T.done();
     }
 

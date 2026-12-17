@@ -144,6 +144,7 @@ LinkFraming.Decoder decoder = new LinkFraming.Decoder();
 Envelope.ServiceFrame f = noise.decryptFrame(receivedWsFrame); // null until a whole message arrives
 if (f != null && f.bodyChunk != null) {
     for (Map<String, Object> message : decoder.feed(f.bodyChunk.data)) { /* handle */ }
+    decoder.check(); // a bad frame after those messages raises here, so they are handled first
 }
 ```
 
